@@ -2,12 +2,7 @@ name = "puffins-whitelist"
 pages_build_output_dir = "."
 compatibility_date = "2025-01-01"
 
-# Create the database, then paste its id here (or bind DB in the dashboard):
-#   npx wrangler d1 create puffins-whitelist
-#   npx wrangler d1 execute puffins-whitelist --remote --file=schema.sql
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "puffins-whitelist"
-# database_id = "REPLACE_WITH_D1_DATABASE_ID"
-
-# Secret, never commit:  npx wrangler pages secret put ADMIN_SECRET
+[[d1_databases]]
+binding = "DB"
+database_name = "puffins-whitelist"
+database_id = "43cf5b65-f3c9-425a-b54b-74ddb2ac5d79"
