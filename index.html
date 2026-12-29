@@ -168,7 +168,7 @@ function restoreDraft(){
   }catch(e){}
 }
 async function signIn(provider){
-  if(!supabase)return;
+  if(!supabase){const m=$('msg');m.className='msg bad';m.textContent='Sign in is still loading. Wait a second and try again.';return;}
   saveDraft();
   const {error}=await supabase.auth.signInWithOAuth({provider,
     options:{redirectTo:location.origin+location.pathname}});
@@ -186,15 +186,17 @@ function renderTurnstile(siteKey){
 }
 async function init(){
   restoreDraft();
+  refresh();
   try{
     const r=await fetch('/api/config'); const cfg=await r.json();
+    if(cfg.turnstileSiteKey)renderTurnstile(cfg.turnstileSiteKey);
     if(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase){
       supabase=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);
-      const {data}=await supabase.auth.getSession();
-      session=data.session;
       supabase.auth.onAuthStateChange((_e,s)=>{session=s;renderAuth();});
+      const timeout=new Promise(res=>setTimeout(()=>res({data:{session:null}}),4000));
+      const {data}=await Promise.race([supabase.auth.getSession(),timeout]);
+      if(data&&data.session)session=data.session;
     }
-    if(cfg.turnstileSiteKey)renderTurnstile(cfg.turnstileSiteKey);
   }catch(e){}
   renderAuth(); refresh();
 }
