@@ -6,3 +6,9 @@ compatibility_date = "2025-01-01"
 binding = "DB"
 database_name = "puffins-whitelist"
 database_id = "43cf5b65-f3c9-425a-b54b-74ddb2ac5d79"
+
+# Secrets, never commit (set in Cloudflare Pages > Settings > Variables and secrets):
+#   ADMIN_SECRET      owner admin password
+#   TURNSTILE_SECRET  Cloudflare Turnstile secret key
+# Plain variables:
+#   TURNSTILE_SITE_KEY, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY

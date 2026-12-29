@@ -42,6 +42,14 @@
   .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green2),var(--lime));transition:width .5s}
   .count{font-size:13px;color:var(--muted);margin-top:8px;font-weight:700}
   .hp{position:absolute;left:-9999px;opacity:0}
+  .auth{background:#101410;border-radius:18px;padding:16px;margin:0 0 18px;color:#fff}
+  .auth p{margin:0 0 12px;font-weight:800;font-size:15px}
+  .auth .row{display:flex;gap:10px;flex-wrap:wrap}
+  .auth button{width:auto;flex:1;margin:0;padding:13px 14px;background:#fff;color:#101410;font-size:15px;border-radius:13px}
+  .auth button.gmail{background:var(--lime)}
+  .auth .who{display:none;align-items:center;justify-content:space-between;gap:10px;font-weight:800}
+  .auth .who button{flex:none;background:transparent;color:var(--lime);padding:6px 4px;font-size:14px}
+  .turnstile{margin-top:18px;min-height:65px}
   footer{text-align:center;color:var(--muted);font-size:13px;margin-top:30px}
   @media(max-width:900px){.hero{grid-template-columns:1fr 1fr}.panel{grid-column:1/-1;order:-1}.subject{min-height:300px}}
   @media(max-width:560px){.hero{grid-template-columns:1fr}.subject{min-height:260px}.panel{padding:22px}}
@@ -59,7 +67,16 @@
 
     <section class="panel">
       <h1>Puffins <span class="hl">whitelist</span></h1>
-      <p class="sub">Upcoming mint. <strong>50 entries only</strong>, then the form closes. Do the three steps, drop your Robinhood EVM wallet, done.</p>
+      <p class="sub">Upcoming mint. <strong>50 entries per round</strong>, then the round closes. Sign in, do the three steps, drop your Robinhood EVM wallet, done.</p>
+
+      <div class="auth" id="authBox">
+        <p id="authTitle">Sign in first, one entry per account</p>
+        <div class="row" id="authButtons">
+          <button type="button" id="signInX">Continue with X</button>
+          <button type="button" id="signInGoogle" class="gmail">Continue with Gmail</button>
+        </div>
+        <div class="who" id="authWho"><span id="authWhoText"></span><button type="button" id="signOut">Sign out</button></div>
+      </div>
 
       <form id="form" novalidate>
         <div class="steps">
@@ -79,7 +96,8 @@
         <div class="hint">Robinhood Chain EVM address only. Double check it, this is where your spot is recorded.</div>
 
         <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <button id="submit" type="submit">Claim my spot</button>
+        <div class="turnstile" id="turnstileBox"></div>
+        <button id="submit" type="submit" disabled>Sign in to claim</button>
         <div class="msg" id="msg" role="status"></div>
         <div class="bar"><i id="barFill"></i></div>
         <div class="count" id="countText">Checking spots…</div>
@@ -88,35 +106,128 @@
 
     <figure class="subject" style="margin:0"><img src="/assets/subject-scholar.jpg" alt="Puffin scholar in a green blazer holding a book"></figure>
   </main>
-  <footer>Puffins on Robinhood Chain · One entry per X account and wallet</footer>
+  <footer>Puffins on Robinhood Chain · One entry per account, X handle and wallet, per round</footer>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script>
 const $=id=>document.getElementById(id);
+const startedAt=Date.now();
+let supabase=null, session=null, turnstileToken=null, turnstileWidget=null, roundClosed=false;
+
+function setSubmit(){
+  const b=$('submit');
+  if(roundClosed){b.disabled=true;b.textContent='Round full';return;}
+  if(!session){b.disabled=true;b.textContent='Sign in to claim';return;}
+  b.disabled=false;b.textContent='Claim my spot';
+}
 async function refresh(){
   try{
     const r=await fetch('/api/status'); const d=await r.json();
     if(!r.ok) throw new Error(d.error||'Not open yet');
-    $('barFill').style.width=(d.count/d.limit*100)+'%';
-    $('countText').textContent=d.closed?'Whitelist full. All 50 spots are taken.':d.count+' of 50 claimed · '+d.spotsLeft+' spots left';
-    $('spotsPill').innerHTML=d.closed?'<b>Full</b> · 50 of 50':'<b>'+d.spotsLeft+'</b> spots left';
-    if(d.closed){$('submit').disabled=true;$('submit').textContent='Whitelist full';}
+    roundClosed=!!d.closed;
+    const name=d.round?d.round.name:'Whitelist';
+    $('barFill').style.width=(d.limit?d.count/d.limit*100:0)+'%';
+    $('countText').textContent=d.closed?name+' full. All '+d.limit+' spots are taken.':name+' · '+d.count+' of '+d.limit+' claimed · '+d.spotsLeft+' spots left';
+    $('spotsPill').innerHTML=d.closed?'<b>Full</b> · '+name:'<b>'+d.spotsLeft+'</b> spots left · '+name;
   }catch(e){$('countText').textContent='Whitelist opening soon.';}
+  setSubmit();
 }
+function authHandle(user){
+  const m=user?.user_metadata||{};
+  const ids=(user?.identities||[]).map(i=>i.identity_data||{});
+  const c=[m.user_name,m.preferred_username,m.username,...ids.flatMap(d=>[d.user_name,d.preferred_username,d.username])];
+  const h=c.find(v=>typeof v==='string'&&/^[A-Za-z0-9_]{1,15}$/.test(v.replace(/^@/,'')));
+  return h?h.replace(/^@/,''):null;
+}
+function renderAuth(){
+  const user=session?.user;
+  $('authButtons').style.display=user?'none':'flex';
+  $('authWho').style.display=user?'flex':'none';
+  $('authTitle').textContent=user?'Signed in':'Sign in first, one entry per account';
+  if(user){
+    const provider=user.app_metadata?.provider;
+    const handle=authHandle(user);
+    $('authWhoText').textContent=(provider==='x'||provider==='twitter')&&handle?'@'+handle:(user.email||'Signed in');
+    if((provider==='x'||provider==='twitter')&&handle){
+      $('xUsername').value='@'+handle; $('xUsername').readOnly=true;
+    }
+  }else{$('xUsername').readOnly=false;}
+  setSubmit();
+}
+function saveDraft(){
+  try{sessionStorage.setItem('puffinsDraft',JSON.stringify({
+    friendUsername:$('friendUsername').value,wallet:$('wallet').value,
+    followed:$('followed').checked,reposted:$('reposted').checked,tagged:$('tagged').checked}));}catch(e){}
+}
+function restoreDraft(){
+  try{const d=JSON.parse(sessionStorage.getItem('puffinsDraft')||'null'); if(!d)return;
+    if(d.friendUsername)$('friendUsername').value=d.friendUsername;
+    if(d.wallet)$('wallet').value=d.wallet;
+    $('followed').checked=!!d.followed;$('reposted').checked=!!d.reposted;$('tagged').checked=!!d.tagged;
+  }catch(e){}
+}
+async function signIn(provider){
+  if(!supabase)return;
+  saveDraft();
+  const {error}=await supabase.auth.signInWithOAuth({provider,
+    options:{redirectTo:location.origin+location.pathname}});
+  if(error){const m=$('msg');m.className='msg bad';m.textContent='Sign in failed. Try again.';}
+}
+function renderTurnstile(siteKey){
+  const tryRender=()=>{
+    if(!window.turnstile){setTimeout(tryRender,300);return;}
+    turnstileWidget=window.turnstile.render('#turnstileBox',{sitekey:siteKey,theme:'light',
+      callback:t=>{turnstileToken=t;},
+      'expired-callback':()=>{turnstileToken=null;},
+      'error-callback':()=>{turnstileToken=null;}});
+  };
+  tryRender();
+}
+async function init(){
+  restoreDraft();
+  try{
+    const r=await fetch('/api/config'); const cfg=await r.json();
+    if(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase){
+      supabase=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);
+      const {data}=await supabase.auth.getSession();
+      session=data.session;
+      supabase.auth.onAuthStateChange((_e,s)=>{session=s;renderAuth();});
+    }
+    if(cfg.turnstileSiteKey)renderTurnstile(cfg.turnstileSiteKey);
+  }catch(e){}
+  renderAuth(); refresh();
+}
+$('signInX').addEventListener('click',()=>signIn('x'));
+$('signInGoogle').addEventListener('click',()=>signIn('google'));
+$('signOut').addEventListener('click',async()=>{if(supabase)await supabase.auth.signOut();session=null;renderAuth();});
 $('form').addEventListener('submit',async e=>{
   e.preventDefault();
-  const msg=$('msg'); msg.className='msg'; $('submit').disabled=true; $('submit').textContent='Submitting…';
+  const msg=$('msg'); msg.className='msg';
+  if(!session){msg.className='msg bad';msg.textContent='Sign in with X or Gmail first.';return;}
+  if(!turnstileToken){msg.className='msg bad';msg.textContent='Complete the human check first.';return;}
+  $('submit').disabled=true; $('submit').textContent='Submitting…';
   const payload={xUsername:$('xUsername').value,friendUsername:$('friendUsername').value,wallet:$('wallet').value.trim(),
-    followed:$('followed').checked,reposted:$('reposted').checked,tagged:$('tagged').checked,website:$('website').value};
+    followed:$('followed').checked,reposted:$('reposted').checked,tagged:$('tagged').checked,
+    website:$('website').value,turnstileToken,elapsedMs:Date.now()-startedAt};
   try{
-    const r=await fetch('/api/entries',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const r=await fetch('/api/entries',{method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},
+      body:JSON.stringify(payload)});
     const d=await r.json();
     if(!r.ok){const errs=d.errors?Object.values(d.errors).join(' '):'';throw new Error((d.error||'Submission failed.')+' '+errs);}
     msg.className='msg ok'; msg.textContent=d.message+' '+d.spotsLeft+' spots left.';
-    $('form').reset(); $('submit').textContent='Spot claimed';
-  }catch(err){msg.className='msg bad';msg.textContent=err.message;$('submit').disabled=false;$('submit').textContent='Claim my spot';}
+    try{sessionStorage.removeItem('puffinsDraft');}catch(e){}
+    $('submit').textContent='Spot claimed';
+  }catch(err){
+    msg.className='msg bad';msg.textContent=err.message;
+    turnstileToken=null;
+    if(window.turnstile&&turnstileWidget!==null)window.turnstile.reset(turnstileWidget);
+    setSubmit();
+  }
   refresh();
 });
-refresh();
+init();
 </script>
 </body>
 </html>
