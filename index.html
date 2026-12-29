@@ -96,8 +96,7 @@
         <div class="hint">Robinhood Chain EVM address only. Double check it, this is where your spot is recorded.</div>
 
         <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <div class="turnstile" id="turnstileBox"></div>
-        <button id="submit" type="submit" disabled>Sign in to claim</button>
+                <button id="submit" type="submit" disabled>Sign in to claim</button>
         <div class="msg" id="msg" role="status"></div>
         <div class="bar"><i id="barFill"></i></div>
         <div class="count" id="countText">Checking spots…</div>
@@ -108,11 +107,10 @@
   </main>
   <footer>Puffins on Robinhood Chain · One entry per account, X handle and wallet, per round</footer>
 </div>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script>
 const $=id=>document.getElementById(id);
 const startedAt=Date.now();
-let session=null, turnstileToken=null, turnstileWidget=null, roundClosed=false;
+let session=null, roundClosed=false;
 const SUPABASE_URL='https://tximkbhhilsumonkkpti.supabase.co';
 const SUPABASE_KEY='sb_publishable_sQ3w3d3VO9y2BynKgEc1Dg_-L7qMPqH';
 
@@ -120,7 +118,6 @@ function setSubmit(){
   const b=$('submit');
   if(roundClosed){b.disabled=true;b.textContent='Round full';return;}
   if(!session){b.disabled=true;b.textContent='Sign in to claim';return;}
-  if(!turnstileToken){b.disabled=true;b.textContent='Waiting for human check…';return;}
   b.disabled=false;b.textContent='Claim my spot';
 }
 async function refresh(){
@@ -198,24 +195,10 @@ async function loadSession(){
     }
   }catch(e){}
 }
-function renderTurnstile(siteKey){
-  const tryRender=()=>{
-    if(!window.turnstile){setTimeout(tryRender,300);return;}
-    turnstileWidget=window.turnstile.render('#turnstileBox',{sitekey:siteKey,theme:'light',
-      callback:t=>{turnstileToken=t;setSubmit();},
-      'expired-callback':()=>{turnstileToken=null;setSubmit();},
-      'error-callback':()=>{turnstileToken=null;setSubmit();}});
-  };
-  tryRender();
-}
 async function init(){
   restoreDraft();
   refresh();
   loadSession().then(renderAuth);
-  try{
-    const r=await fetch('/api/config'); const cfg=await r.json();
-    if(cfg.turnstileSiteKey)renderTurnstile(cfg.turnstileSiteKey);
-  }catch(e){}
   renderAuth(); refresh();
 }
 $('signInX').addEventListener('click',()=>signIn('x'));
@@ -225,11 +208,10 @@ $('form').addEventListener('submit',async e=>{
   e.preventDefault();
   const msg=$('msg'); msg.className='msg';
   if(!session){msg.className='msg bad';msg.textContent='Sign in with X or Gmail first.';return;}
-  if(!turnstileToken){msg.className='msg bad';msg.textContent='Complete the human check first.';return;}
   $('submit').disabled=true; $('submit').textContent='Submitting…';
   const payload={xUsername:$('xUsername').value,friendUsername:$('friendUsername').value,wallet:$('wallet').value.trim(),
     followed:$('followed').checked,reposted:$('reposted').checked,tagged:$('tagged').checked,
-    website:$('website').value,turnstileToken,elapsedMs:Date.now()-startedAt};
+    website:$('website').value,elapsedMs:Date.now()-startedAt};
   try{
     const r=await fetch('/api/entries',{method:'POST',
       headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},
@@ -241,8 +223,6 @@ $('form').addEventListener('submit',async e=>{
     $('submit').textContent='Spot claimed';
   }catch(err){
     msg.className='msg bad';msg.textContent=err.message;
-    turnstileToken=null;
-    if(window.turnstile&&turnstileWidget!==null)window.turnstile.reset(turnstileWidget);
     setSubmit();
   }
   refresh();
