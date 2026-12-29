@@ -120,6 +120,7 @@ function setSubmit(){
   const b=$('submit');
   if(roundClosed){b.disabled=true;b.textContent='Round full';return;}
   if(!session){b.disabled=true;b.textContent='Sign in to claim';return;}
+  if(!turnstileToken){b.disabled=true;b.textContent='Waiting for human check…';return;}
   b.disabled=false;b.textContent='Claim my spot';
 }
 async function refresh(){
@@ -201,9 +202,9 @@ function renderTurnstile(siteKey){
   const tryRender=()=>{
     if(!window.turnstile){setTimeout(tryRender,300);return;}
     turnstileWidget=window.turnstile.render('#turnstileBox',{sitekey:siteKey,theme:'light',
-      callback:t=>{turnstileToken=t;},
-      'expired-callback':()=>{turnstileToken=null;},
-      'error-callback':()=>{turnstileToken=null;}});
+      callback:t=>{turnstileToken=t;setSubmit();},
+      'expired-callback':()=>{turnstileToken=null;setSubmit();},
+      'error-callback':()=>{turnstileToken=null;setSubmit();}});
   };
   tryRender();
 }
