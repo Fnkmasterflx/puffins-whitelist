@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Puffins whitelist admin</title>
+<style>body{font-family:system-ui,sans-serif;background:#f7f5ec;color:#101410;margin:0;padding:28px}main{max-width:980px;margin:auto;background:#fff;border:1px solid #e3e6d8;border-radius:22px;padding:26px}input{padding:13px;border:1.5px solid #ddd;border-radius:12px;width:min(420px,100%)}button{padding:13px 18px;border:0;border-radius:12px;background:#14532d;color:#fff;font-weight:800;cursor:pointer;margin:6px 6px 6px 0}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:14px}td,th{padding:10px;border-bottom:1px solid #eee;text-align:left;word-break:break-all}.muted{color:#5b665c}</style></head>
+<body><main>
+<h1>Puffins whitelist admin</h1>
+<p class="muted">Owner only. Enter the admin secret set in Cloudflare. It stays in this browser tab only.</p>
+<input id="secret" type="password" placeholder="Admin secret" autocomplete="current-password">
+<div><button id="load">Load entries</button><button id="csv">Export CSV</button><button id="wallets">Export wallets only</button></div>
+<p id="msg" class="muted"></p>
+<table><thead><tr><th>#</th><th>X</th><th>Tagged friend</th><th>Wallet</th><th>Time</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</main><script>
+const $=id=>document.getElementById(id);
+const auth=()=>({authorization:'Bearer '+$('secret').value});
+async function load(){
+  const r=await fetch('/api/admin/entries',{headers:auth()}); const d=await r.json();
+  if(!r.ok){$('msg').textContent=d.error||'Failed';return;}
+  $('msg').textContent=d.count+' of 50 entries';
+  $('rows').innerHTML=d.entries.map(e=>`<tr><td>${e.id}</td><td>@${e.x_username}</td><td>@${e.friend_username}</td><td>${e.wallet}</td><td>${e.created_at}</td><td><button data-del="${e.id}">Delete</button></td></tr>`).join('');
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete entry '+b.dataset.del+'?'))return;
+    await fetch('/api/admin/entries?id='+b.dataset.del,{method:'DELETE',headers:auth()});load();});
+}
+async function download(path,name){
+  const r=await fetch(path,{headers:auth()}); if(!r.ok){$('msg').textContent='Export failed. Check the secret.';return;}
+  const a=document.createElement('a'); a.href=URL.createObjectURL(await r.blob()); a.download=name; a.click();
+}
+$('load').onclick=load;
+$('csv').onclick=()=>download('/api/admin/export','puffins-whitelist.csv');
+$('wallets').onclick=()=>download('/api/admin/export?format=wallets','puffins-wallets.txt');
+</script></body></html>
