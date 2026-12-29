@@ -1,7 +1,7 @@
 import {
   json, validateEntry, insertEntry, countEntries, getCurrentRound,
   clientIp, hashIp, countRecentAttempts, recordAttempt, countIpSuccess,
-  verifyTurnstile, verifySupabaseToken,
+  verifySupabaseToken,
   MAX_ATTEMPTS_PER_IP_HOUR, MAX_SUCCESS_PER_IP_ROUND,
 } from "../_lib.js";
 
@@ -44,9 +44,6 @@ export async function onRequestPost({ request, env }) {
   if (ipHash && (await countIpSuccess(env.DB, ipHash, round.id)) >= MAX_SUCCESS_PER_IP_ROUND)
     return json({ error: "This connection already claimed its spots in this round.", code: "ip_success_limit" }, 429);
 
-  // Turnstile human check, verified server-side
-  const human = await verifyTurnstile(body?.turnstileToken, env.TURNSTILE_SECRET, ip);
-  if (!human.ok) return json({ error: human.error, code: human.code }, human.code === "not_configured" ? 503 : 400);
 
   const result = await insertEntry(env.DB, {
     ...v.value,
