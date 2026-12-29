@@ -108,12 +108,13 @@
   </main>
   <footer>Puffins on Robinhood Chain · One entry per account, X handle and wallet, per round</footer>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script>
 const $=id=>document.getElementById(id);
 const startedAt=Date.now();
-let supabase=null, session=null, turnstileToken=null, turnstileWidget=null, roundClosed=false;
+let session=null, turnstileToken=null, turnstileWidget=null, roundClosed=false;
+const SUPABASE_URL='https://tximkbhhilsumonkkpti.supabase.co';
+const SUPABASE_KEY='sb_publishable_sQ3w3d3VO9y2BynKgEc1Dg_-L7qMPqH';
 
 function setSubmit(){
   const b=$('submit');
@@ -167,12 +168,34 @@ function restoreDraft(){
     $('followed').checked=!!d.followed;$('reposted').checked=!!d.reposted;$('tagged').checked=!!d.tagged;
   }catch(e){}
 }
-async function signIn(provider){
-  if(!supabase){const m=$('msg');m.className='msg bad';m.textContent='Sign in is still loading. Wait a second and try again.';return;}
+function signIn(provider){
   saveDraft();
-  const {error}=await supabase.auth.signInWithOAuth({provider,
-    options:{redirectTo:location.origin+location.pathname}});
-  if(error){const m=$('msg');m.className='msg bad';m.textContent='Sign in failed. Try again.';}
+  location.href=SUPABASE_URL+'/auth/v1/authorize?provider='+provider+
+    '&redirect_to='+encodeURIComponent(location.origin+location.pathname);
+}
+async function fetchUser(token){
+  try{
+    const r=await fetch(SUPABASE_URL+'/auth/v1/user',{headers:{apikey:SUPABASE_KEY,authorization:'Bearer '+token}});
+    if(!r.ok)return null;
+    return await r.json();
+  }catch(e){return null;}
+}
+async function loadSession(){
+  try{
+    const hash=new URLSearchParams(location.hash.replace(/^#/,''));
+    const token=hash.get('access_token');
+    if(token){
+      const expiresAt=Date.now()+Number(hash.get('expires_in')||3600)*1000;
+      localStorage.setItem('puffinsSession',JSON.stringify({access_token:token,expires_at:expiresAt}));
+      history.replaceState(null,'',location.pathname);
+    }
+    const saved=JSON.parse(localStorage.getItem('puffinsSession')||'null');
+    if(saved&&saved.access_token&&saved.expires_at>Date.now()){
+      const user=await fetchUser(saved.access_token);
+      if(user)session={access_token:saved.access_token,user};
+      else localStorage.removeItem('puffinsSession');
+    }
+  }catch(e){}
 }
 function renderTurnstile(siteKey){
   const tryRender=()=>{
@@ -187,22 +210,16 @@ function renderTurnstile(siteKey){
 async function init(){
   restoreDraft();
   refresh();
+  loadSession().then(renderAuth);
   try{
     const r=await fetch('/api/config'); const cfg=await r.json();
     if(cfg.turnstileSiteKey)renderTurnstile(cfg.turnstileSiteKey);
-    if(cfg.supabaseUrl&&cfg.supabasePublishableKey&&window.supabase){
-      supabase=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey);
-      supabase.auth.onAuthStateChange((_e,s)=>{session=s;renderAuth();});
-      const timeout=new Promise(res=>setTimeout(()=>res({data:{session:null}}),4000));
-      const {data}=await Promise.race([supabase.auth.getSession(),timeout]);
-      if(data&&data.session)session=data.session;
-    }
   }catch(e){}
   renderAuth(); refresh();
 }
 $('signInX').addEventListener('click',()=>signIn('x'));
 $('signInGoogle').addEventListener('click',()=>signIn('google'));
-$('signOut').addEventListener('click',async()=>{if(supabase)await supabase.auth.signOut();session=null;renderAuth();});
+$('signOut').addEventListener('click',()=>{try{localStorage.removeItem('puffinsSession');}catch(e){}session=null;$('xUsername').value='';renderAuth();});
 $('form').addEventListener('submit',async e=>{
   e.preventDefault();
   const msg=$('msg'); msg.className='msg';
