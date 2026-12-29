@@ -142,7 +142,8 @@ export async function verifyTurnstile(token, secret, ip, fetchFn = fetch) {
   if (!token || typeof token !== "string")
     return { ok: false, code: "missing", error: "Complete the human check and try again." };
   const form = new URLSearchParams({ secret, response: token });
-  if (ip) form.set("remoteip", ip);
+  // No remoteip: optional, and mobile/in-app browsers often submit from
+  // a different IP than the challenge was solved on, causing rejects.
   let data;
   try {
     const r = await fetchFn("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -154,8 +155,13 @@ export async function verifyTurnstile(token, secret, ip, fetchFn = fetch) {
   } catch {
     return { ok: false, code: "verify_failed", error: "Human check could not be verified. Try again." };
   }
-  if (!data?.success)
-    return { ok: false, code: "rejected", error: "Human check failed. Refresh and try again." };
+  if (!data?.success) {
+    const codes = Array.isArray(data?.["error-codes"])
+      ? data["error-codes"].join(",") : "";
+    return { ok: false, code: "rejected",
+      error: "Human check failed. Wait for the check to finish, then try again." +
+        (codes ? " (" + codes + ")" : "") };
+  }
   return { ok: true };
 }
 
