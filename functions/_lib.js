@@ -141,7 +141,7 @@ export async function verifyTurnstile(token, secret, ip, fetchFn = fetch) {
   if (!secret) return { ok: false, code: "not_configured", error: "Verification is not configured yet." };
   if (!token || typeof token !== "string")
     return { ok: false, code: "missing", error: "Complete the human check and try again." };
-  const form = new URLSearchParams({ secret, response: token });
+  const form = new URLSearchParams({ secret: String(secret).trim(), response: token });
   // No remoteip: optional, and mobile/in-app browsers often submit from
   // a different IP than the challenge was solved on, causing rejects.
   let data;
