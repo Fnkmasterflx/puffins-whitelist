@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Puffins Whitelist — 50 spots</title>
-<meta name="description" content="Puffins upcoming mint whitelist. 50 spots only. Follow @PuffinRH, repost the pinned post, tag a friend, submit your Robinhood EVM wallet.">
-<meta property="og:title" content="Puffins Whitelist — 50 spots">
-<meta property="og:description" content="Follow, repost, tag a friend, drop your Robinhood wallet. 50 spots only.">
+<title>Puffins Whitelist — 20 spots</title>
+<meta name="description" content="Puffins upcoming mint whitelist. 20 spots this round. Follow @PuffinRH, repost the pinned post, tag a friend, submit your Robinhood EVM wallet.">
+<meta property="og:title" content="Puffins Whitelist — 20 spots">
+<meta property="og:description" content="Follow, repost, tag a friend, drop your Robinhood wallet. 20 spots this round.">
 <meta property="og:image" content="/assets/subject-street.jpg">
 <link rel="icon" href="/assets/logo.jpg">
 <style>
@@ -59,7 +59,7 @@
 <div class="wrap">
   <header>
     <div class="brand"><img src="/assets/logo.jpg" alt="Puffins logo"> PUFFINS</div>
-    <div class="spots" id="spotsPill"><b>50</b> spots only</div>
+    <div class="spots" id="spotsPill"><b>20</b> spots this round</div>
   </header>
 
   <main class="hero">
@@ -67,7 +67,7 @@
 
     <section class="panel">
       <h1>Puffins <span class="hl">whitelist</span></h1>
-      <p class="sub">Upcoming mint. <strong>50 entries per round</strong>, then the round closes. Sign in, do the three steps, drop your Robinhood EVM wallet, done.</p>
+      <p class="sub">Upcoming mint. <strong id="roundSpots">20 spots this round</strong>, then the round closes. Sign in, do the three steps, drop your Robinhood EVM wallet, done.</p>
 
       <div class="auth" id="authBox">
         <p id="authTitle">Sign in first, one entry per account</p>
@@ -129,6 +129,7 @@ async function refresh(){
     $('barFill').style.width=(d.limit?d.count/d.limit*100:0)+'%';
     $('countText').textContent=d.closed?name+' full. All '+d.limit+' spots are taken.':name+' · '+d.count+' of '+d.limit+' claimed · '+d.spotsLeft+' spots left';
     $('spotsPill').innerHTML=d.closed?'<b>Full</b> · '+name:'<b>'+d.spotsLeft+'</b> spots left · '+name;
+    $('roundSpots').textContent=d.limit+' spots this round';
   }catch(e){$('countText').textContent='Whitelist opening soon.';}
   setSubmit();
 }
